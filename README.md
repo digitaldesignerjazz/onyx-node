@@ -46,6 +46,17 @@ cargo run --bin onyx-node -- pulse --interval 30 --transport none
 cargo run --bin onyx-node -- status
 ```
 
+Live mesh (`listen` feature, default on):
+
+```bash
+cargo run --bin onyx-node -- listen --topic nexus/mesh/v0 --interval 30
+cargo run --bin onyx-node -- say "hello mesh"
+```
+
+`say` writes a validated message into `status/outbox/`. The running listener
+publishes it as nxmesh `MeshMessage::Gossip` on the same topic as heartbeats.
+Incoming free-text lands in `status/messages.log`. See [docs/LISTEN.md](docs/LISTEN.md).
+
 Preferred overlay — Tailscale. Fingerprint is a public MagicDNS hint, never an auth key:
 
 ```bash

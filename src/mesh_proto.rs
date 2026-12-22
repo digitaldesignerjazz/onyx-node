@@ -66,6 +66,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gossip_json_matches_nxmesh_envelope() {
+        let ts = DateTime::parse_from_rfc3339("2026-09-24T16:25:22Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let m = MeshMessage::Gossip {
+            from: "onyx-node-001".into(),
+            text: "hello mesh".into(),
+            ts,
+        };
+        let v = serde_json::to_value(&m).unwrap();
+        assert_eq!(v["type"], "Gossip");
+        assert_eq!(v["payload"]["from"], "onyx-node-001");
+        assert_eq!(v["payload"]["text"], "hello mesh");
+        assert_eq!(v["payload"]["ts"], "2026-09-24T16:25:22Z");
+        let round: MeshMessage = serde_json::from_value(v).unwrap();
+        match round {
+            MeshMessage::Gossip { from, text, ts: got } => {
+                assert_eq!(from, "onyx-node-001");
+                assert_eq!(text, "hello mesh");
+                assert_eq!(got, ts);
+            }
+            other => panic!("expected Gossip, got {other:?}"),
+        }
+        let wire = br#"{"type":"Gossip","payload":{"from":"peer","text":"hi","ts":"2026-09-24T16:25:22Z"}}"#;
+        match serde_json::from_slice::<MeshMessage>(wire).unwrap() {
+            MeshMessage::Gossip { from, text, .. } => {
+                assert_eq!(from, "peer");
+                assert_eq!(text, "hi");
+            }
+            other => panic!("expected Gossip, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn heartbeat_json_matches_nxmesh_envelope() {
         let m = MeshMessage::AgentHeartbeat {
             agent: "onyx-node".into(),

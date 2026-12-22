@@ -5,6 +5,22 @@ cargo run --bin onyx-node -- listen --topic nexus/mesh/v0 --interval 30 \
   [--peers /ip4/HOST/tcp/4710,/ip6/YGG/tcp/4710] [--listen-addr ...] [--status-dir status]
 ```
 
+Free-text (same topic, nxmesh `MeshMessage::Gossip` envelope):
+
+```bash
+cargo run --bin onyx-node -- say "hello mesh" \
+  [--status-dir status] [--identity state/identity.json] [--node-id onyx-node-001]
+```
+
+`say` trims the text, rejects empty / whitespace-only bodies, and caps length at
+512 UTF-8 bytes. It does not join the mesh itself: it writes one JSON file into
+`<status>/outbox/` (write-then-rename, so concurrent `say` calls cannot clobber
+each other). The running `listen` loop drains that directory about every 250 ms
+and publishes `MeshMessage::Gossip { from, text, ts }` with `from` set to the
+local `node_id`. If gossipsub reports `InsufficientPeers`, the file stays in the
+outbox and is retried; other publish errors are retried a few times, then moved
+to `<status>/outbox/failed/`.
+
 - Transport: libp2p gossipsub, signed + strict validation, TCP+Noise+Yamux and QUIC-v1,
   identify `/nexus/nxmesh/0.1.0`. Payloads are nxmesh `MeshMessage` JSON (`src/mesh_proto.rs`).
 - Default bind: `/ip4/0.0.0.0/tcp/4710`, `/ip4/0.0.0.0/udp/4710/quic-v1`.
@@ -16,8 +32,10 @@ Outputs (all gitignored):
 
 | File | Content |
 |------|---------|
-| `status/peers/<node_id>.json` | latest message per sender (`received_at`, `from_peer`, `message`) |
-| `status/peers/pulses.log` | one JSON line per received message |
+| `status/peers/<node_id>.json` | latest heartbeat / non-Gossip message per sender (`received_at`, `from_peer`, `message`) |
+| `status/peers/pulses.log` | one JSON line per received heartbeat / non-Gossip message |
+| `status/messages.log` | one JSON line per received `Gossip` (`received_at`, `topic`, `from_peer`, `via_peer`, `from`, `text`, `ts`) |
+| `status/outbox/*.json` | queued outbound free-text waiting for the listener to publish |
 | `status/counter_pulses.log` | one JSON line per sent counter-pulse (`round`, `published`, peers) |
 | `status/last_pulse.json` | own latest pulse |
 | `status/listen_state.json` | peer id, listen addrs, connected peers |
