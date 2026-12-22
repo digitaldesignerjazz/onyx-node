@@ -28,6 +28,7 @@ runtime_state.md
 
 # listen runtime output
 status/peers/
+status/outbox/
 status/*.log
 status/*.pid
 status-*/

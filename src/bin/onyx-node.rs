@@ -1,10 +1,11 @@
-//! Onyx Node CLI — init, pulse, status, listen.
+//! Onyx Node CLI — init, pulse, status, listen, say.
 //!
 //! Usage:
 //!   cargo run --bin onyx-node -- init --node-id onyx-hannover-01
 //!   cargo run --bin onyx-node -- pulse --interval 30 --transport tailscale
 //!   cargo run --bin onyx-node -- status
 //!   cargo run --bin onyx-node -- listen --topic nexus/mesh/v0 --interval 30
+//!   cargo run --bin onyx-node -- say "hello mesh"
 
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
@@ -99,6 +100,20 @@ enum Command {
         transport: String,
         #[arg(long)]
         fingerprint: Option<String>,
+    },
+    /// Enqueue a short free-text message for the running `listen` loop.
+    /// The listener publishes it as `MeshMessage::Gossip` on its topic.
+    #[cfg(feature = "listen")]
+    Say {
+        /// Message body. Trimmed; empty / whitespace-only is rejected.
+        /// Max 512 UTF-8 bytes.
+        text: String,
+        #[arg(long, default_value = "onyx-node-001")]
+        node_id: String,
+        #[arg(long, default_value = "state/identity.json")]
+        identity: PathBuf,
+        #[arg(long, default_value = "status")]
+        status_dir: PathBuf,
     },
     /// Print identity, runtime and last pulse if present.
     Status {
@@ -254,6 +269,24 @@ async fn main() -> Result<()> {
                 test_peer,
             };
             onyx_node::listen::run(cfg, id, rt).await?;
+        }
+        #[cfg(feature = "listen")]
+        Command::Say {
+            text,
+            node_id,
+            identity,
+            status_dir,
+        } => {
+            let text = onyx_node::listen::validate_gossip_text(&text)?;
+            let id = NodeIdentity::load_or_create(&identity, &node_id)?;
+            let path = onyx_node::listen::enqueue_outbox(&status_dir, &id.node_id, &text)?;
+            info!(
+                "queued gossip from={} bytes={} -> {}",
+                id.node_id,
+                text.len(),
+                path.display()
+            );
+            println!("queued {}", path.display());
         }
         Command::Status {
             identity,
